@@ -10,6 +10,7 @@
         <div class="alert alert-danger" role="alert">@errorMessage</div>
     }
         <table class="table" border="0" >
+            <tbody>
             <tr>
                 <td>
                         <label for="tankType">Название:</label>
@@ -26,13 +27,14 @@
                     </div>
                 </td>
             </tr>
+            </tbody>
         </table>
  Число записей: @currentCount
 </div>
 
     @if (currentListTanks != null)
     {
-        <TableTemplate Items="currentListTanks" Context="tank">
+        <TableTemplate Items="PageTanks" Context="tank">
             <TableHeader>
                 <th>Код емкости</th><th>Название емкости</th><th>Объем</th><th>Вес</th><th>Материал</th>
             </TableHeader>
@@ -44,7 +46,7 @@
                 <td>@tank.TankMaterial</td>
             </RowTemplate>
         </TableTemplate>
-
+        <Pager TotalCount="currentCount" PageSize="PageSize" @bind-CurrentPage="currentPage" />
     }
     else if (errorMessage == null)
     {
@@ -55,8 +57,14 @@
     private List<Tank> currentListTanks;
     private List<Tank> fullListTanks;
     private int currentCount;
+    private const int PageSize = 10; //число записей на странице
+    private int currentPage = 1; //номер текущей страницы
     private string tankType = ""; //фильтр для поиска емкости
     private string errorMessage; //сообщение об ошибке загрузки данных
+
+    //Записи текущей страницы из отфильтрованного списка
+    private List<Tank> PageTanks =>
+        currentListTanks.Skip((currentPage - 1) * PageSize).Take(PageSize).ToList();
 
         //Инициализация: загрузка списка емкостей
         protected override async Task OnInitializedAsync()
@@ -73,6 +81,7 @@
                 fullListTanks = await Api.GetTanksAsync();
                 currentListTanks = fullListTanks;
                 currentCount = currentListTanks.Count;
+                currentPage = 1;
             }
             catch (Exception ex)
             {
@@ -90,7 +99,7 @@
                 currentListTanks = currentListTanks.Where(f => f.TankType.Contains(tankType)).ToList();
             }
             currentCount = currentListTanks.Count;
-
+            currentPage = 1;
         }
 
         //Сброс значений формы и повторная загрузка списка емкостей

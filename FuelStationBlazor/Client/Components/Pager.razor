@@ -1,0 +1,84 @@
+@* Постраничная навигация. Номер текущей страницы хранит родитель: @bind-CurrentPage="currentPage" *@
+@if (TotalPages > 1)
+{
+    <nav aria-label="Навигация по страницам">
+        <ul class="pagination flex-wrap justify-content-center">
+            <li class="page-item @(Page == 1 ? "disabled" : "")">
+                <button type="button" class="page-link" disabled="@(Page == 1)" @onclick="() => GoTo(Page - 1)">Назад</button>
+            </li>
+            @foreach (var number in VisiblePages())
+            {
+                if (number == 0)
+                {
+                    <li class="page-item disabled"><span class="page-link">&hellip;</span></li>
+                }
+                else
+                {
+                    <li class="page-item @(number == Page ? "active" : "")">
+                        <button type="button" class="page-link" @onclick="() => GoTo(number)">@number</button>
+                    </li>
+                }
+            }
+            <li class="page-item @(Page == TotalPages ? "disabled" : "")">
+                <button type="button" class="page-link" disabled="@(Page == TotalPages)" @onclick="() => GoTo(Page + 1)">Вперед</button>
+            </li>
+        </ul>
+    </nav>
+}
+
+@code {
+    //Сколько соседних страниц показывать по обе стороны от текущей
+    private const int Radius = 2;
+
+    //Общее число записей (во всех страницах)
+    [Parameter]
+    public int TotalCount { get; set; }
+
+    //Число записей на одной странице
+    [Parameter]
+    public int PageSize { get; set; } = 10;
+
+    //Номер текущей страницы, начиная с 1
+    [Parameter]
+    public int CurrentPage { get; set; } = 1;
+
+    [Parameter]
+    public EventCallback<int> CurrentPageChanged { get; set; }
+
+    private int TotalPages => PageCount(TotalCount, PageSize);
+
+    //Текущая страница, приведенная к допустимому диапазону
+    private int Page => ClampPage(CurrentPage, TotalCount, PageSize);
+
+    //Число страниц; даже для пустого списка есть одна (пустая) страница
+    public static int PageCount(int totalCount, int pageSize) =>
+        Math.Max(1, (int)Math.Ceiling(totalCount / (double)Math.Max(1, pageSize)));
+
+    //Приведение номера страницы к диапазону 1..число страниц (например, после удаления записи на последней странице)
+    public static int ClampPage(int page, int totalCount, int pageSize) =>
+        Math.Clamp(page, 1, PageCount(totalCount, pageSize));
+
+    private async Task GoTo(int page)
+    {
+        page = Math.Clamp(page, 1, TotalPages);
+        if (page == Page) return;
+        CurrentPage = page;
+        await CurrentPageChanged.InvokeAsync(page);
+    }
+
+    //Номера страниц для показа: первая, последняя и окрестность текущей; 0 означает пропуск ("...")
+    private IEnumerable<int> VisiblePages()
+    {
+        int previous = 0;
+        for (int p = 1; p <= TotalPages; p++)
+        {
+            if (p != 1 && p != TotalPages && Math.Abs(p - Page) > Radius) continue;
+            if (previous != 0 && p - previous == 2)
+                yield return p - 1; //пропуск из одной страницы показываем номером, а не многоточием
+            else if (previous != 0 && p - previous > 2)
+                yield return 0;
+            yield return p;
+            previous = p;
+        }
+    }
+}

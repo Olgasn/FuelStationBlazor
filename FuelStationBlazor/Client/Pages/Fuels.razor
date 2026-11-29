@@ -10,6 +10,7 @@
         <div class="alert alert-danger" role="alert">@errorMessage</div>
     }
         <table class="table" border="0" >
+            <tbody>
             <tr>
                 <td>
                         <label for="fuelType">Название:</label>
@@ -26,6 +27,7 @@
                     </div>
                 </td>
             </tr>
+            </tbody>
         </table>
  Число записей: @currentCount
 </div>
@@ -39,7 +41,7 @@
                 </tr>
             </thead>
             <tbody>
-                @foreach (var fuel in currentListFuels)
+                @foreach (var fuel in PageFuels)
                 {
                     <tr>
                         <td>@fuel.FuelID</td>
@@ -50,6 +52,7 @@
                 }
             </tbody>
         </table>
+        <Pager TotalCount="currentCount" PageSize="PageSize" @bind-CurrentPage="currentPage" />
     }
     else if (errorMessage == null)
     {
@@ -60,8 +63,14 @@
         private List<Fuel> currentListFuels;
         private List<Fuel> fullListFuels;
         private int currentCount;
+        private const int PageSize = 10; //число записей на странице
+        private int currentPage = 1; //номер текущей страницы
         private string fuelType = ""; //фильтр для поиска вида топлива
         private string errorMessage; //сообщение об ошибке загрузки данных
+
+        //Записи текущей страницы из отфильтрованного списка
+        private List<Fuel> PageFuels =>
+            currentListFuels.Skip((currentPage - 1) * PageSize).Take(PageSize).ToList();
 
         //Инициализация: загрузка списка топлива
         protected override async Task OnInitializedAsync()
@@ -78,6 +87,7 @@
                 fullListFuels = await Api.GetFuelsAsync();
                 currentListFuels = fullListFuels;
                 currentCount = currentListFuels.Count;
+                currentPage = 1;
             }
             catch (Exception ex)
             {
@@ -95,7 +105,7 @@
                 currentListFuels = currentListFuels.Where(f => f.FuelType.Contains(fuelType)).ToList();
             }
             currentCount = currentListFuels.Count;
-
+            currentPage = 1;
         }
 
         //Сброс значений формы и повторная загрузка списка видов топлива
