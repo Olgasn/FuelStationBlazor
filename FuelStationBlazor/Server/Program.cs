@@ -16,6 +16,10 @@ builder.Services.AddDbContext<FuelsContext>(options => options.UseSqlite(builder
 
 builder.Services.AddControllers();
 
+// Razor Pages нужны странице /Error, на которую перенаправляет UseExceptionHandler.
+// Без них /Error не существует, и при ошибке клиент получал 405 вместо 500.
+builder.Services.AddRazorPages();
+
 // Клиент может размещаться на другом адресе (dev-сервер, GitHub Pages), поэтому разрешаем CORS.
 // Регистрация должна быть именно здесь: внутри лямбды AddSwaggerGen она выполнялась бы
 // уже после построения контейнера сервисов и не действовала бы.
@@ -75,6 +79,7 @@ app.UseStaticFiles();
 app.UseRouting();
 app.UseCors("CorsPolicy");
 
+app.MapRazorPages();
 app.MapControllers().RequireCors("CorsPolicy");
 app.MapFallbackToFile("index.html");
 
