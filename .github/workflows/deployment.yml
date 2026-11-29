@@ -4,33 +4,45 @@ on:
   push:
     branches:
       - master
+  workflow_dispatch:
+
+# Два деплоя одновременно не запускаем: следующий ждёт завершения текущего
+concurrency:
+  group: gh-pages-deploy
+  cancel-in-progress: false
 
 jobs:
   deployment:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # действие JamesIves коммитит собранный сайт в ветку gh-pages
     steps:
-    - uses: actions/checkout@v4
-    
+    - uses: actions/checkout@v7
+
     - name: Setup .NET 10
-      uses: actions/setup-dotnet@v4
+      uses: actions/setup-dotnet@v6
       with:
-        dotnet-version: '10.0'
-        include-prerelease: true
-        
-    - name: publish
+        dotnet-version: 10.0.x
+
+    - name: Publish
+      run: dotnet publish FuelStationBlazor/Client/FuelStationBlazor.Client.csproj -c Release -o publish
+
+    # Сайт открывается по адресу https://<user>.github.io/FuelStationBlazor/, поэтому base-tag должен быть /FuelStationBlazor/
+    - name: Change base-tag in index.html from / to /FuelStationBlazor/
       run: |
-        cd FuelStationBlazor
-        cd Client
-        dotnet publish -c release
-      
-    - name: Change base-tag in index.html from / to the necessary
-      run: sed -i 's/<base href="\/" \/>/<base href="\/FuelStationBlazor\/" \/>/g' ./FuelStationBlazor/Client/bin/release/net10.0/publish/wwwroot/index.html
-      
+        sed -i 's|<base href="/" />|<base href="/FuelStationBlazor/" />|' publish/wwwroot/index.html
+        grep -q '<base href="/FuelStationBlazor/" />' publish/wwwroot/index.html
+
+    # GitHub Pages - статический хостинг: на прямую ссылку вида /operations (обновление страницы, закладка)
+    # он отвечает 404 и отдаёт 404.html. Копия index.html запускает приложение, а роутер Blazor сам откроет нужную страницу
+    - name: Add 404.html (fallback for direct links)
+      run: cp publish/wwwroot/index.html publish/wwwroot/404.html
+
     - name: Add .nojekyll file
-      run: touch ./FuelStationBlazor/Client/bin/release/net10.0/publish/wwwroot/.nojekyll
-      
-    - uses: JamesIves/github-pages-deploy-action@v4
-      name: gh-pages publish
+      run: touch publish/wwwroot/.nojekyll
+
+    - name: gh-pages publish
+      uses: JamesIves/github-pages-deploy-action@v4
       with:
         branch: gh-pages
-        folder: ./FuelStationBlazor/Client/bin/release/net10.0/publish/wwwroot
+        folder: publish/wwwroot
