@@ -1,13 +1,14 @@
 ﻿@page "/fuels"
-@using FuelStationBlazor.Shared
 @using FuelStationBlazor.Shared.Models
 @using System.Linq
-@inject HttpClient Http
-@using Microsoft.Extensions.Configuration
-@inject IConfiguration Configuration
+@inject IFuelStationApi Api
 
 <div class="container">
     <h2>Виды топлива</h2>
+    @if (errorMessage != null)
+    {
+        <div class="alert alert-danger" role="alert">@errorMessage</div>
+    }
         <table class="table" border="0" >
             <tr>
                 <td>
@@ -16,7 +17,7 @@
                 </td>
                 <td>
                     <a class="btn btn-primary" @onclick="FilterFuels">Фильтровать</a>
-                </td>                
+                </td>
             </tr>
             <tr>
                 <td>
@@ -26,14 +27,10 @@
                 </td>
             </tr>
         </table>
- Число записей: @currentCount   
+ Число записей: @currentCount
 </div>
 
-    @if (currentListFuels == null)
-    {
-        <p><em>Загрузка...</em></p>
-    }
-    else
+    @if (currentListFuels != null)
     {
         <table class="table">
             <thead>
@@ -54,48 +51,58 @@
             </tbody>
         </table>
     }
+    else if (errorMessage == null)
+    {
+        <p><em>Загрузка...</em></p>
+    }
 
     @code {
         private List<Fuel> currentListFuels;
         private List<Fuel> fullListFuels;
         private int currentCount;
-        private Fuel currentFuel = new Fuel();
         private string fuelType = ""; //фильтр для поиска вида топлива
-        private string host = "";// сервер с данными
-
+        private string errorMessage; //сообщение об ошибке загрузки данных
 
         //Инициализация: загрузка списка топлива
         protected override async Task OnInitializedAsync()
         {
-            host = Configuration["WebAPIURL"];
-            fullListFuels = await Http.GetFromJsonAsync<List<Fuel>>(host+"api/operations/fuels");
-            currentListFuels = fullListFuels;
-            currentCount = currentListFuels.Count();
-
+            await LoadFuels();
         }
+
+        //Загрузка списка видов топлива
+        private async Task LoadFuels()
+        {
+            try
+            {
+                errorMessage = null;
+                fullListFuels = await Api.GetFuelsAsync();
+                currentListFuels = fullListFuels;
+                currentCount = currentListFuels.Count;
+            }
+            catch (Exception ex)
+            {
+                errorMessage = $"Не удалось загрузить данные: {ex.Message}";
+            }
+        }
+
         //Фильтрация списка видов топлива
         private void FilterFuels()
         {
+            if (fullListFuels == null) return;
             currentListFuels = fullListFuels;
             if (fuelType!="")
             {
                 currentListFuels = currentListFuels.Where(f => f.FuelType.Contains(fuelType)).ToList();
             }
-            currentCount = currentListFuels.Count();
+            currentCount = currentListFuels.Count;
 
         }
 
-        //Сброс значений формы и повторная загрузка списка операций
+        //Сброс значений формы и повторная загрузка списка видов топлива
         private async Task Reset()
         {
             fuelType="";
-            currentFuel = new Fuel();
-            fullListFuels = await Http.GetFromJsonAsync<List<Fuel>>(host+"api/operations/fuels");
-            currentListFuels = fullListFuels;
-            currentCount = currentListFuels.Count();
-
+            await LoadFuels();
         }
-
-
 
     }

@@ -2,12 +2,20 @@
 @using FuelStationBlazor.Client.ViewModels
 @using FuelStationBlazor.Shared.Models
 @using System.Linq
-@using Microsoft.Extensions.Configuration
-@inject IConfiguration Configuration
+@inject IFuelStationApi Api
 
-@inject HttpClient Http
 <div class="container">
     <h2>Список операций</h2>
+    @if (Api.IsDemo)
+    {
+        <div class="alert alert-info" role="alert">
+            Демо-режим: данные загружены из статических файлов, изменения сохраняются только до перезагрузки страницы.
+        </div>
+    }
+    @if (errorMessage != null)
+    {
+        <div class="alert alert-danger" role="alert">@errorMessage</div>
+    }
     <form name="operationForm">
         <table class="table" border="0">
             <tr>
@@ -19,35 +27,31 @@
             <tr>
                 <td>
                     <div class="form-group">
-                        <label Добавить>Топливо:</label>
+                        <label for="fuelId">Топливо:</label>
                         <select @ref="saveOperation" id="fuelId" name="fuelId" @bind="@currentOperation.FuelID">
                             <option value=0 selected>(выбор)</option>
-                            @if (fuels == null)
+                            @if (fuels != null)
                             {
-
-                            }
-                            else
-                                @foreach (var fuel in fuels)
+                                foreach (var fuel in fuels)
                                 {
                                     <option value="@fuel.FuelID">@fuel.FuelType</option>
                                 }
+                            }
                         </select>
                     </div>
                 </td>
                 <td>
                     <div class="form-group">
-                        <label for="tankType">Емкость:</label>
+                        <label for="tankId">Емкость:</label>
                         <select id="tankId" name="tankId" @bind="@currentOperation.TankID">
                             <option value=0 selected>(выбор)</option>
-                            @if (tanks == null)
+                            @if (tanks != null)
                             {
-
-                            }
-                            else
-                                @foreach (var tank in tanks)
+                                foreach (var tank in tanks)
                                 {
                                     <option value="@tank.TankID">@tank.TankType</option>
                                 }
+                            }
                         </select>
                     </div>
                 </td>
@@ -76,16 +80,12 @@
     </form>
     Число записей: @currentCount
 </div>
-    @if (currentListOperations == null)
-    {
-        <p><em>Загрузка...</em></p>
-    }
-    else
+    @if (currentListOperations != null)
     {
         <table class="table">
             <thead>
                 <tr>
-                    <th>Код опрерации</th><th>Название топлива</th><th>Емкость</th><th>Приход-расход:</th><th>Дата</th><th>Действие</th>
+                    <th>Код операции</th><th>Название топлива</th><th>Емкость</th><th>Приход-расход:</th><th>Дата</th><th>Действие</th>
                 </tr>
             </thead>
             <tbody>
@@ -96,15 +96,19 @@
                         <td>@operation.FuelType</td>
                         <td>@operation.TankType</td>
                         <td>@operation.Inc_Exp</td>
-                        <td>@operation.Date.ToShortDateString()</td>
+                        <td>@operation.Date.ToString("dd-MM-yyyy")</td>
                          <td>
-                            <a class='editLink' @onclick="@(e => GetOperation(operation.OperationID))">Выбрать</a> | 
+                            <a class='editLink' @onclick="@(e => GetOperation(operation.OperationID))">Выбрать</a> |
                             <a class='removeLink' @onclick="@(e => DeleteOperation(operation.OperationID))">Удалить</a>
                          </td>
                     </tr>
                 }
             </tbody>
         </table>
+    }
+    else if (errorMessage == null)
+    {
+        <p><em>Загрузка...</em></p>
     }
 
 @code {
@@ -115,88 +119,116 @@
     private int currentCount;
     private OperationViewModel currentOperation = new OperationViewModel();
     private ElementReference saveOperation;
-    private string currentStatus = "Добавление"; //текущий назначение формы
-    private string host = "";// сервер с данными
-
+    private string currentStatus = "Добавление"; //текущее назначение формы
+    private string errorMessage; //сообщение об ошибке обращения к данным
 
     //Инициализация: загрузка списков операций, емкостей и видов топлива
     protected override async Task OnInitializedAsync()
     {
-        host =  Configuration["WebAPIURL"];
-        fullListOperations = await Http.GetFromJsonAsync<List<OperationViewModel>>(host+"api/operations");
-        currentListOperations = fullListOperations;
-        tanks = await Http.GetFromJsonAsync<List<Tank>>(host+"api/operations/tanks");
-        fuels = await Http.GetFromJsonAsync<List<Fuel>>(host+"api/operations/fuels");
-        currentCount = currentListOperations.Count();
-
-        }
-        //Фильтрация списка операций
-        private void FilterOperations()
-        {
-            currentListOperations = fullListOperations;
-            if (currentOperation.TankID > 0)
-            {
-                currentListOperations = currentListOperations.Where(t => t.TankID == currentOperation.TankID).ToList();
-            }
-            if (currentOperation.FuelID > 0)
-            {
-                currentListOperations = currentListOperations.Where(f => f.FuelID == currentOperation.FuelID).ToList();
-            }
-            currentCount = currentListOperations.Count();
-
-        }
-        //Получение данных по одной опреации
-        private async Task GetOperation(int operationId)
-        {
-            currentStatus = "Редактирование";
-            OperationViewModel operation = currentListOperations.Where(o => o.OperationID == operationId).First();
-            currentOperation = operation;
-            await saveOperation.FocusAsync();
-
-        }
-        //Удаление данных одной операции
-        private async Task DeleteOperation(int operationId)
-        {
-            OperationViewModel operation = currentListOperations.Where(o => o.OperationID == operationId).First();
-            currentListOperations.Remove(operation);
-            var code = await Http.DeleteAsync(host+"api/operations/" + operationId);
-            fullListOperations.Remove(operation);
-        }
-
-        //Сохранение данных после редактирования или добавления операции
-        private async Task SaveOperation()
-        {
-            if (currentOperation.OperationID > 0 & CheckOperation())//редактирование
-            {
-                OperationViewModel operation = currentListOperations.Find(o => o.OperationID == currentOperation.OperationID);
-                operation = currentOperation;
-                var code = await Http.PutAsJsonAsync(host+"api/operations/", currentOperation);
-            }
-            if (currentOperation.OperationID == 0 & CheckOperation())//создание
-            {
-                OperationViewModel operation = currentOperation;
-                var code = await Http.PostAsJsonAsync(host+"api/operations/", currentOperation);
-                fullListOperations = await Http.GetFromJsonAsync<List<OperationViewModel>>("api/operations");
-                currentListOperations = fullListOperations;
-                currentCount = currentListOperations.Count();
-            }
-        }
-        //Сброс значений формы и повторная загрузка списка операций
-        private async Task Reset()
-        {
-            currentStatus = "Добавление";
-            currentOperation = new OperationViewModel();
-            fullListOperations = await Http.GetFromJsonAsync<List<OperationViewModel>>(host+"api/operations");
-            currentListOperations = fullListOperations;
-            currentCount = currentListOperations.Count();
-
-        }
-
-        //Проверка корректности заполнения
-        private bool CheckOperation()
-        {
-            if (currentOperation.TankID > 0 & currentOperation.FuelID > 0) return true;
-            else return false;
-        }
-
+        await TryAsync(LoadAll);
     }
+
+    //Выполнение обращения к данным: при ошибке вместо падения страницы показывается сообщение
+    private async Task TryAsync(Func<Task> action)
+    {
+        try
+        {
+            errorMessage = null;
+            await action();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Ошибка при обращении к данным: {ex.Message}";
+        }
+    }
+
+    //Загрузка списков емкостей, видов топлива и операций
+    private async Task LoadAll()
+    {
+        tanks = await Api.GetTanksAsync();
+        fuels = await Api.GetFuelsAsync();
+        await LoadOperations();
+    }
+
+    //Загрузка полного списка операций
+    private async Task LoadOperations()
+    {
+        fullListOperations = await Api.GetOperationsAsync();
+        currentListOperations = fullListOperations;
+        currentCount = currentListOperations.Count;
+    }
+
+    //Фильтрация списка операций
+    private void FilterOperations()
+    {
+        if (fullListOperations == null) return;
+        currentListOperations = fullListOperations;
+        if (currentOperation.TankID > 0)
+        {
+            currentListOperations = currentListOperations.Where(t => t.TankID == currentOperation.TankID).ToList();
+        }
+        if (currentOperation.FuelID > 0)
+        {
+            currentListOperations = currentListOperations.Where(f => f.FuelID == currentOperation.FuelID).ToList();
+        }
+        currentCount = currentListOperations.Count;
+    }
+
+    //Получение данных по одной операции: в форму попадает копия, строка списка меняется только после сохранения
+    private async Task GetOperation(int operationId)
+    {
+        currentStatus = "Редактирование";
+        currentOperation = currentListOperations.First(o => o.OperationID == operationId).Clone();
+        await saveOperation.FocusAsync();
+    }
+
+    //Удаление данных одной операции
+    private async Task DeleteOperation(int operationId)
+    {
+        await TryAsync(async () =>
+        {
+            await Api.DeleteOperationAsync(operationId);
+            fullListOperations.RemoveAll(o => o.OperationID == operationId);
+            currentListOperations.RemoveAll(o => o.OperationID == operationId);
+            currentCount = currentListOperations.Count;
+            if (currentOperation.OperationID == operationId) ResetForm();
+        });
+    }
+
+    //Сохранение данных после редактирования или добавления операции
+    private async Task SaveOperation()
+    {
+        if (!CheckOperation())
+        {
+            errorMessage = "Выберите топливо и емкость";
+            return;
+        }
+        await TryAsync(async () =>
+        {
+            await Api.SaveOperationAsync(currentOperation);
+            ResetForm();
+            await LoadOperations();
+        });
+    }
+
+    //Сброс значений формы и повторная загрузка данных
+    private async Task Reset()
+    {
+        ResetForm();
+        await TryAsync(LoadAll);
+    }
+
+    //Возврат формы в режим добавления новой операции
+    private void ResetForm()
+    {
+        currentStatus = "Добавление";
+        currentOperation = new OperationViewModel();
+    }
+
+    //Проверка корректности заполнения
+    private bool CheckOperation()
+    {
+        return currentOperation.TankID > 0 && currentOperation.FuelID > 0;
+    }
+
+}

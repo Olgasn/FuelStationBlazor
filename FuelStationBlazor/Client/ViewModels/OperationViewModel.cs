@@ -25,5 +25,8 @@ namespace FuelStationBlazor.Client.ViewModels
             OperationID = 0;
             Date = DateTime.Today;
         }
+
+        //Копия объекта: правка в форме не должна менять строку списка до сохранения
+        public OperationViewModel Clone() => (OperationViewModel)MemberwiseClone();
     }
 }
